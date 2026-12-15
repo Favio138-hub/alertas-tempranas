@@ -26,26 +26,26 @@ La arquitectura sigue el artículo de McCallum y colaboradores (*Remote Sensing*
 
 ResNet parte de He y colaboradores (CVPR 2016). En una red plana, cada capa tiene que aprender la función completa. En un bloque residual aprende el residuo y se lo suma a la entrada:
 
-\[
+$$
 \mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}
-\]
+$$
 
-\(\mathcal{F}\) son dos convoluciones \(3\times 3\), cada una con normalización por lotes. La activación ReLU va después de la primera y después de la suma. Cuando el número de canales o el tamaño espacial cambian, el atajo deja de ser la identidad y pasa por una convolución \(1\times 1\):
+$\mathcal{F}$ son dos convoluciones $3\times 3$, cada una con normalización por lotes. La activación ReLU va después de la primera y después de la suma. Cuando el número de canales o el tamaño espacial cambian, el atajo deja de ser la identidad y pasa por una convolución $1\times 1$:
 
-\[
+$$
 \mathbf{y} = \mathcal{F}(\mathbf{x}) + W_s\mathbf{x}
-\]
+$$
 
 Esa suma es lo que permite afinar una red de 18 capas partiendo de pesos ya entrenados, en lugar de aprender el extractor desde cero con el cuaderno de las ACR.
 
 ### Cuerpo ResNet18
 
-La entrada es un recorte RGB de \(224\times 224\). El cuerpo es el ResNet18 de torchvision con los pesos ImageNet-1K V1. La capa final de 1 000 clases de ImageNet se retira (`Identity`). Queda un vector de 512 números, el promedio espacial de la última etapa.
+La entrada es un recorte RGB de $224\times 224$. El cuerpo es el ResNet18 de torchvision con los pesos ImageNet-1K V1. La capa final de 1 000 clases de ImageNet se retira (`Identity`). Queda un vector de 512 números, el promedio espacial de la última etapa.
 
 | Etapa | Operación | Canales | Tamaño |
 |---|---|---:|---:|
 | Entrada | recorte RGB | 3 | 224 |
-| Tallo | convolución \(7\times 7\), paso 2, y max-pool \(3\times 3\) | 64 | 56 |
+| Tallo | convolución $7\times 7$, paso 2, y max-pool $3\times 3$ | 64 | 56 |
 | Etapa 1 | 2 bloques residuales | 64 | 56 |
 | Etapa 2 | 2 bloques; el primero con paso 2 | 128 | 28 |
 | Etapa 3 | 2 bloques; el primero con paso 2 | 256 | 14 |
@@ -67,12 +67,12 @@ flowchart LR
 
 Las dos salidas leen el mismo vector de 512. No hay una red para el sí/no y otra para la causa.
 
-\[
+$$
 z^{\mathrm{bin}} = W_{\mathrm{bin}}\, h + b_{\mathrm{bin}}, \qquad
 z^{\mathrm{causa}} = W_{\mathrm{causa}}\, h + b_{\mathrm{causa}}
-\]
+$$
 
-\(h\in\mathbb{R}^{512}\). La cabeza binaria tiene 2 logits (sin pérdida visible / con pérdida visible). La cabeza de causa tiene un logit por cada identificador de `cat_causa`:
+$h\in\mathbb{R}^{512}$. La cabeza binaria tiene 2 logits (sin pérdida visible / con pérdida visible). La cabeza de causa tiene un logit por cada identificador de `cat_causa`:
 
 | Id | Causa | Id | Causa |
 |---:|---|---:|---|
@@ -93,11 +93,11 @@ La probabilidad de cada cabeza es un softmax. La causa propuesta es la de mayor 
 
 El recorte es la imagen en color del momento posterior (`chip_despues`), guardada con la alerta. Se redimensiona a 224 px. En entrenamiento se voltea al azar en horizontal y en vertical, igual que en el artículo. Luego se normaliza con la media y la desviación de ImageNet, canal por canal:
 
-\[
+$$
 x' = \frac{x - \mu}{\sigma}, \quad
 \mu = (0{,}485;\ 0{,}456;\ 0{,}406), \quad
 \sigma = (0{,}229;\ 0{,}224;\ 0{,}225)
-\]
+$$
 
 La red ve el color verdadero del recorte. No recibe las bandas del infrarrojo de onda corta ni los índices NDVI o NBR. Esa es la misma familia de entrada del artículo, y también su límite: una lectura visual del JPEG, no una clasificación espectral píxel a píxel.
 
@@ -113,9 +113,9 @@ Se parte de los pesos ImageNet y se afinan el cuerpo y las dos cabezas juntos. E
 
 | Parámetro | Valor |
 |---|---|
-| Tasa de aprendizaje | \(10^{-3}\) |
+| Tasa de aprendizaje | $10^{-3}$ |
 | Momento | 0,9 |
-| Penalización L2 | \(5\times 10^{-4}\) |
+| Penalización L2 | $5\times 10^{-4}$ |
 | Tamaño de lote | 32 |
 | Lado del recorte | 224 px |
 | Épocas por defecto en este cuaderno | 20 |
@@ -124,17 +124,17 @@ El artículo usó 50 épocas sobre 43 108 imágenes. Con el cuaderno de las ACR 
 
 La pérdida es la suma de dos entropías cruzadas, una por cabeza:
 
-\[
-\mathcal{L} = \mathrm{CE}(z^{\mathrm{bin}}, y^{\mathrm{bin}}) + \mathrm{CE}(z^{\mathrm{causa}}, y^{\mathrm{causa}})
-\]
+$$
+\mathcal{L} = \operatorname{CE}\!\left(z^{\mathrm{bin}}, y^{\mathrm{bin}}\right) + \operatorname{CE}\!\left(z^{\mathrm{causa}}, y^{\mathrm{causa}}\right)
+$$
 
 Para que una causa frecuente no se quede con el gradiente, cada fila se sortea con peso inverso a su frecuencia:
 
-\[
+$$
 w_i = \frac{1}{n_{c(i)}}
-\]
+$$
 
-\(n_{c(i)}\) es cuántas filas del entrenamiento comparten la causa de la fila \(i\). En cada época el muestreo repone filas, así las causas raras aparecen tantas veces como las comunes.
+$n_{c(i)}$ es cuántas filas del entrenamiento comparten la causa de la fila $i$. En cada época el muestreo repone filas, así las causas raras aparecen tantas veces como las comunes.
 
 Se conserva el estado de la época con menor pérdida de validación. El acuerdo que imprime el entrenamiento compara esa salida con las causas ya guardadas. Mide consistencia con el formulario. No es un censo nuevo y no es una exactitud global del sistema de alertas. Por eso este repositorio no publica un porcentaje de acierto de la red.
 
@@ -142,12 +142,12 @@ Se conserva el estado de la época con menor pérdida de validación. El acuerdo
 
 Sobre el recorte posterior, sin volteos:
 
-\[
-p_{\mathrm{def}} = \mathrm{softmax}(z^{\mathrm{bin}})_1, \qquad
-p_k = \mathrm{softmax}(z^{\mathrm{causa}})_k
-\]
+$$
+p_{\mathrm{def}} = \operatorname{softmax}\!\left(z^{\mathrm{bin}}\right)_{1}, \qquad
+p_k = \operatorname{softmax}\!\left(z^{\mathrm{causa}}\right)_{k}
+$$
 
-La causa propuesta es \(\arg\max_k p_k\). Hay pérdida visible para la cabeza binaria cuando \(p_{\mathrm{def}} \ge 0{,}5\). La ficha del visor guarda la causa, su probabilidad, la confiabilidad (Alta si \(p_k \ge 0{,}80\)) y \(p_{\mathrm{def}}\).
+La causa propuesta es $\arg\max_k p_k$. Hay pérdida visible para la cabeza binaria cuando $p_{\mathrm{def}} \ge 0{,}5$. La ficha del visor guarda la causa, su probabilidad, la confiabilidad (Alta si $p_k \ge 0{,}80$) y $p_{\mathrm{def}}$.
 
 La ficha publicada reúne 2 284 lecturas. En 820 la probabilidad de la causa llega al umbral 0,80. En 1 464 queda por debajo. Esas dos cifras describen la confianza que la red se asigna. No describen cuántas coinciden con una revisión posterior.
 
@@ -157,11 +157,11 @@ En el visor, la propuesta rellena el formulario solo cuando la alerta sigue pend
 
 El artículo localiza la pérdida dentro del recorte tapando la imagen, no con una red de segmentación. Aquí se hace igual, y solo en la lectura individual, fuera de la ficha masiva.
 
-Se recorre el recorte con una ventana de \(32\times 32\) px. Cada ventana se pone a cero y se vuelve a pasar por la red. El calor de ese cuadro es cuánto cae la probabilidad de la causa ganadora:
+Se recorre el recorte con una ventana de $32\times 32$ px. Cada ventana se pone a cero y se vuelve a pasar por la red. El calor de ese cuadro es cuánto cae la probabilidad de la causa ganadora:
 
-\[
+$$
 \Delta(u,v) = \max\bigl(0,\ p(c\mid I) - p(c\mid I \text{ sin la ventana } w_{u,v})\bigr)
-\]
+$$
 
 Las ventanas se promedian donde se solapan. La zona caliente, por encima de 0,55 del máximo del mapa, se encierra en un rectángulo. Con la extensión del recorte (Web Mercator, columnas `rec_*`) ese rectángulo pasa a coordenadas geográficas y se guarda como borrador.
 
